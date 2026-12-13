@@ -40,7 +40,14 @@ jobs:
           DOTNET_NOLOGO: '1'
         run: |
           $ErrorActionPreference = 'Stop'
-          & ./scripts/package-windows.ps1 -Arch x64 -Flavor wpf
+          # Installer version must grow with every build, or Windows Installer treats it as the
+          # same version and does not replace the files. 8.0.5 build 5 -> 8.0.5005 (app still shows 8.0.5).
+          $v = ([regex]::Match((Get-Content v2rayN/Directory.Build.props -Raw), '<Version>\s*(\d+)\.(\d+)\.(\d+)\s*</Version>'))
+          $patch = [int]$v.Groups[3].Value * 1000 + [int]$env:GITHUB_RUN_NUMBER
+          if ($patch -gt 65535) { throw "installer version patch too large: $patch" }
+          $installerVersion = '{0}.{1}.{2}' -f $v.Groups[1].Value, $v.Groups[2].Value, $patch
+          Write-Host "Installer version: $installerVersion"
+          & ./scripts/package-windows.ps1 -Arch x64 -Flavor wpf -Version $installerVersion
           if (-not $?) { throw 'packaging failed' }
 
       - name: Collect installer and portable zip
