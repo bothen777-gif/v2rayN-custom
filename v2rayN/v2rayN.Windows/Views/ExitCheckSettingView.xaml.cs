@@ -37,8 +37,12 @@ public partial class ExitCheckSettingView
             "Also check child processes started by these apps (e.g. browser helper processes)");
         txtAutoExit.Text = CustomBuild.T("检查通过后，3 秒倒计时自动退出 v2rayN",
             "When the check passes, exit v2rayN automatically after a 3-second countdown");
-        txtNote.Text = CustomBuild.T("只有从托盘菜单点“退出”时才会检查；Windows 关机或注销时不拦截。",
-            "Only the tray menu \"Exit\" is checked; Windows shutdown or sign-out is never blocked.");
+        txtNote.Text = CustomBuild.T(
+            "匹配方式：“安装文件夹”= 该程序所在文件夹（含子文件夹）里任何程序在运行都算，适合带启动器或会自动更新的应用（如 Gemini）；“完整路径”= 只认这一个 exe；“仅进程名”= 任何同名进程都算。\n只有从托盘菜单点“退出”时才会检查；Windows 关机或注销时不拦截。",
+            "Match by: \"Install folder\" = any program in that folder (and sub-folders) counts, good for apps with a launcher or auto-update (e.g. Gemini); \"Full path\" = only this exe; \"Process name\" = any process with the same name.\nOnly the tray menu \"Exit\" is checked; Windows shutdown or sign-out is never blocked.");
+        txtDisabledWarn.Text = CustomBuild.T("退出检查未启用：列表里的应用不会被检查。请打开上面的开关，再点“确定”保存。",
+            "Exit check is off: the apps below are not checked. Turn on the switch above, then click OK to save.");
+        togEnabled.Click += (_, _) => UpdateListState();
 
         var item = ConfigTextHandler.Config.ExitCheckItem ?? new ExitCheckItem();
         togEnabled.IsChecked = item.Enabled;
@@ -46,7 +50,7 @@ public partial class ExitCheckSettingView
         chkAutoExit.IsChecked = item.AutoExitWhenClear;
         foreach (var app in item.Apps ?? [])
         {
-            _rows.Add(new AppRow(app.Name, app.Path, app.MatchFullPath));
+            _rows.Add(new AppRow(app.Name, app.Path, ExitCheckProcessHelper.ResolveMode(app)));
         }
         lstApps.ItemsSource = _rows;
         _rows.CollectionChanged += (_, _) => UpdateListState();
@@ -81,6 +85,17 @@ public partial class ExitCheckSettingView
     {
         txtListCount.Text = CustomBuild.T($"{_rows.Count} 个", $"{_rows.Count}");
         txtEmpty.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        var showWarn = _rows.Count > 0 && togEnabled.IsChecked != true;
+        bdDisabledWarn.Visibility = showWarn ? Visibility.Visible : Visibility.Collapsed;
+        if (showWarn)
+        {
+            var dark = ExitCheckWindow.IsDarkTheme();
+            var fg = new SolidColorBrush(dark ? Color.FromRgb(0xF5, 0xB4, 0x54) : Color.FromRgb(0x9A, 0x4A, 0x00));
+            bdDisabledWarn.Background = new SolidColorBrush(dark ? Color.FromArgb(0x26, 0xF5, 0xB4, 0x54) : Color.FromRgb(0xFD, 0xF0, 0xDC));
+            txtDisabledWarn.Foreground = fg;
+            iconDisabledWarn.Foreground = fg;
+        }
     }
 
     private void BtnAddApp_Click(object sender, RoutedEventArgs e)
@@ -96,7 +111,7 @@ public partial class ExitCheckSettingView
         {
             return;
         }
-        AddApp(GetDisplayName(dlg.FileName), dlg.FileName, true);
+        AddApp(GetDisplayName(dlg.FileName), dlg.FileName);
     }
 
     private void BtnPickProcess_Click(object sender, RoutedEventArgs e)
@@ -105,14 +120,14 @@ public partial class ExitCheckSettingView
         if (win.ShowDialog() == true && win.Selected != null)
         {
             var s = win.Selected;
-            var hasPath = !s.Path.IsNullOrEmpty();
-            AddApp(s.Name, hasPath ? s.Path : s.ExeName, hasPath);
+            AddApp(s.Name, s.Path.IsNullOrEmpty() ? s.ExeName : s.Path);
         }
     }
 
-    private void AddApp(string name, string path, bool matchFullPath)
+    private void AddApp(string name, string path)
     {
-        var exists = _rows.FirstOrDefault(r => matchFullPath
+        var rooted = System.IO.Path.IsPathRooted(path);
+        var exists = _rows.FirstOrDefault(r => rooted && System.IO.Path.IsPathRooted(r.Path)
             ? ExitCheckProcessHelper.PathEquals(r.Path, path)
             : string.Equals(System.IO.Path.GetFileName(r.Path), System.IO.Path.GetFileName(path), StringComparison.OrdinalIgnoreCase));
         if (exists != null)
@@ -120,7 +135,19 @@ public partial class ExitCheckSettingView
             NoticeManager.Instance.Enqueue(CustomBuild.T($"{exists.Name} 已在列表中", $"{exists.Name} is already in the list"));
             return;
         }
-        _rows.Add(new AppRow(name, path, matchFullPath));
+        var mode = !rooted ? ExitCheckProcessHelper.ModeName
+            : ExitCheckProcessHelper.GetSafeFolder(path) != null ? ExitCheckProcessHelper.ModeFolder
+            : ExitCheckProcessHelper.ModeFullPath;
+        _rows.Add(new AppRow(name, path, mode));
+
+        // Adding the first app turns the feature on, so it is not left off by accident.
+        if (_rows.Count == 1 && togEnabled.IsChecked != true)
+        {
+            togEnabled.IsChecked = true;
+            NoticeManager.Instance.Enqueue(CustomBuild.T("已自动打开“启用退出检查”，点“确定”保存后生效",
+                "Exit check was turned on; click OK to save"));
+        }
+        UpdateListState();
         _ = RefreshStatusAsync();
     }
 
@@ -204,19 +231,34 @@ public partial class ExitCheckSettingView
 
     public sealed class AppRow : INotifyPropertyChanged
     {
+        private readonly List<string> _modes = [];
         private int _matchIndex;
         private string _statusText = "…";
         private PackIconKind _statusIcon = PackIconKind.TimerSand;
         private Brush _statusBrush = Brushes.Gray;
 
-        public AppRow(string name, string path, bool matchFullPath)
+        public AppRow(string name, string path, string mode)
         {
             Name = name.IsNullOrEmpty() ? System.IO.Path.GetFileNameWithoutExtension(path) : name;
             Path = path;
             HasFullPath = System.IO.Path.IsPathRooted(path);
-            _matchIndex = matchFullPath && HasFullPath ? 0 : 1;
+            if (HasFullPath && ExitCheckProcessHelper.GetSafeFolder(path) != null)
+            {
+                _modes.Add(ExitCheckProcessHelper.ModeFolder);
+            }
+            if (HasFullPath)
+            {
+                _modes.Add(ExitCheckProcessHelper.ModeFullPath);
+            }
+            _modes.Add(ExitCheckProcessHelper.ModeName);
+            _matchIndex = Math.Max(0, _modes.IndexOf(mode));
             Icon = LoadIcon(path);
-            MatchOptions = [CustomBuild.T("完整路径", "Full path"), CustomBuild.T("仅进程名", "Process name")];
+            MatchOptions = _modes.Select(m => m switch
+            {
+                ExitCheckProcessHelper.ModeFolder => CustomBuild.T("安装文件夹", "Install folder"),
+                ExitCheckProcessHelper.ModeFullPath => CustomBuild.T("完整路径", "Full path"),
+                _ => CustomBuild.T("仅进程名", "Process name"),
+            }).ToList();
             MatchLabel = CustomBuild.T($"{Name} 的匹配方式", $"Match mode for {Name}");
             RemoveLabel = CustomBuild.T($"移除 {Name}", $"Remove {Name}");
         }
@@ -239,12 +281,17 @@ public partial class ExitCheckSettingView
         public PackIconKind StatusIcon { get => _statusIcon; private set { _statusIcon = value; OnChanged(); } }
         public Brush StatusBrush { get => _statusBrush; private set { _statusBrush = value; OnChanged(); } }
 
-        public ExitCheckAppItem ToItem() => new()
+        public ExitCheckAppItem ToItem()
         {
-            Name = Name,
-            Path = Path,
-            MatchFullPath = HasFullPath && MatchIndex == 0,
-        };
+            var mode = _modes[Math.Clamp(MatchIndex, 0, _modes.Count - 1)];
+            return new()
+            {
+                Name = Name,
+                Path = Path,
+                MatchMode = mode,
+                MatchFullPath = mode != ExitCheckProcessHelper.ModeName,
+            };
+        }
 
         public void SetStatus(int count, bool dark)
         {

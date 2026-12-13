@@ -318,6 +318,9 @@ public class ExitCheckAppItem
     public string Name { get; set; } = string.Empty;
     public string Path { get; set; } = string.Empty;
 
-    /// <summary>true: match the full executable path; false: match the process (file) name only.</summary>
+    /// <summary>Legacy (first build): true = full path, false = process name.</summary>
     public bool MatchFullPath { get; set; } = true;
+
+    /// <summary>"Folder" (any process under the exe's folder, default), "FullPath" or "Name". Null = derive from MatchFullPath.</summary>
+    public string? MatchMode { get; set; }
 }

@@ -38,12 +38,116 @@ internal static class ExitCheckProcessHelper
         }
     }
 
+    public const string ModeFolder = "Folder";
+    public const string ModeFullPath = "FullPath";
+    public const string ModeName = "Name";
+
+    /// <summary>
+    /// The match mode actually used for an app. Entries from the first build (MatchFullPath only)
+    /// use the folder mode, because many apps start through a launcher (e.g. Gemini: Gemini.exe ->
+    /// app-1.27.4\Gemini.exe) and the launcher itself exits right away.
+    /// </summary>
+    public static string ResolveMode(ExitCheckAppItem app)
+    {
+        if (!Path.IsPathRooted(app.Path ?? string.Empty))
+        {
+            return ModeName;
+        }
+        var mode = app.MatchMode;
+        if (mode.IsNullOrEmpty())
+        {
+            mode = app.MatchFullPath ? ModeFolder : ModeName;
+        }
+        if (mode == ModeFolder && GetSafeFolder(app.Path) == null)
+        {
+            return ModeFullPath;
+        }
+        return mode is ModeFolder or ModeFullPath or ModeName ? mode : ModeFolder;
+    }
+
+    /// <summary>
+    /// The folder of the exe, or null when that folder is too broad to watch as a whole
+    /// (a drive root, Windows, Program Files, AppData, Desktop, Downloads, ...).
+    /// </summary>
+    public static string? GetSafeFolder(string exePath)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(Path.GetFullPath(exePath.Trim('"')));
+            if (dir.IsNullOrEmpty())
+            {
+                return null;
+            }
+            dir = dir.TrimEnd('\\');
+            // Versioned folders of auto-updating apps (e.g. ...\Gemini\app-1.27.4): watch the parent,
+            // so the check keeps working after the app updates itself.
+            if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(dir), @"^app-\d+(\.\d+)*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            {
+                dir = Path.GetDirectoryName(dir) ?? dir;
+            }
+            if (Path.GetPathRoot(dir)?.TrimEnd('\\').Equals(dir, StringComparison.OrdinalIgnoreCase) == true)
+            {
+                return null;
+            }
+            foreach (var broad in GetBroadFolders())
+            {
+                // Too broad if it is one of these folders or contains one of them.
+                if (broad.Equals(dir, StringComparison.OrdinalIgnoreCase)
+                    || broad.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+            }
+            return dir;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static List<string> GetBroadFolders()
+    {
+        var list = new List<string>();
+        void Add(string? p)
+        {
+            if (!p.IsNullOrEmpty())
+            {
+                list.Add(p.TrimEnd('\\'));
+            }
+        }
+        foreach (var f in new[]
+        {
+            Environment.SpecialFolder.Windows, Environment.SpecialFolder.System, Environment.SpecialFolder.SystemX86,
+            Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
+            Environment.SpecialFolder.CommonProgramFiles, Environment.SpecialFolder.CommonProgramFilesX86,
+            Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.ApplicationData,
+            Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.UserProfile,
+            Environment.SpecialFolder.Desktop, Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.MyDocuments,
+        })
+        {
+            Add(Environment.GetFolderPath(f));
+        }
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!profile.IsNullOrEmpty())
+        {
+            Add(Path.Combine(profile, "Downloads"));
+            Add(Path.Combine(profile, "AppData"));
+            Add(Path.Combine(profile, "AppData", "LocalLow"));
+            Add(Path.Combine(profile, "AppData", "Local", "Programs"));
+        }
+        Add(Path.GetTempPath());
+        return list;
+    }
+
     /// <summary>Returns the pids that belong to the given app (empty list = not running).</summary>
     public static List<int> FindAppProcesses(List<ProcEntry> snapshot, ExitCheckAppItem app, bool includeChildren)
     {
         var result = new List<int>();
+        var mode = ResolveMode(app);
         var exeFile = GetExeFileName(app);
-        if (exeFile.IsNullOrEmpty())
+        var folder = mode == ModeFolder ? GetSafeFolder(app.Path) : null;
+        if (exeFile.IsNullOrEmpty() && folder == null)
         {
             return result;
         }
@@ -56,11 +160,21 @@ internal static class ExitCheckProcessHelper
             {
                 continue;
             }
+            if (folder != null)
+            {
+                // Any program inside the app's folder (including versioned sub-folders) counts.
+                var path = p.GetPath();
+                if (path != null && path.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase))
+                {
+                    roots.Add(p);
+                }
+                continue;
+            }
             if (!string.Equals(p.ExeName, exeFile, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
-            if (app.MatchFullPath && Path.IsPathRooted(app.Path))
+            if (mode == ModeFullPath)
             {
                 var path = p.GetPath();
                 // If the path cannot be read (e.g. an elevated process), count it as a match to stay on the safe side.
