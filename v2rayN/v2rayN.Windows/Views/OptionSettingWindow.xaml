@@ -8,6 +8,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:reactiveui="http://reactiveui.net"
     xmlns:resx="clr-namespace:ServiceLib.Resx;assembly=ServiceLib"
+    xmlns:views="clr-namespace:v2rayN.Views"
     xmlns:vms="clr-namespace:ServiceLib.ViewModels;assembly=ServiceLib"
     Title="{x:Static resx:ResUI.menuSetting}"
     Width="1000"
@@ -1508,6 +1509,11 @@
                         Margin="{StaticResource Margin8}"
                         Style="{StaticResource DefComboBox}" />
                 </Grid>
+            </TabItem>
+
+            <!--  Custom build: exit check  -->
+            <TabItem x:Name="tabExitCheck" Header="退出检查">
+                <views:ExitCheckSettingView x:Name="exitCheckSetting" />
             </TabItem>
         </TabControl>
     </DockPanel>

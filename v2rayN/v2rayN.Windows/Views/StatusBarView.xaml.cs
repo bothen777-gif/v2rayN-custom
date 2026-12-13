@@ -76,6 +76,11 @@ public partial class StatusBarView
 
     private async void menuExit_Click(object sender, RoutedEventArgs e)
     {
+        // Custom build: exit check - only exit after the protected apps have exited.
+        if (!ExitCheckWindow.ConfirmExit())
+        {
+            return;
+        }
         tbNotify.Dispose();
         await AppManager.Instance.AppExitAsync(true);
     }

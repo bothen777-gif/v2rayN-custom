@@ -119,6 +119,8 @@ public static class ConfigTextHandler
         config.SubscriptionWorkflowItem ??= new();
 
         config.UiItem ??= new();
+        config.ExitCheckItem ??= new();
+        config.ExitCheckItem.Apps ??= [];
         config.UiItem.MainColumnItem ??= [];
         config.UiItem.WindowSizeItem ??= [];
         if (config.UiItem.FrozenColumnCount == null)

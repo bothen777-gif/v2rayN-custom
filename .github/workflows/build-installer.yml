@@ -1,14 +1,20 @@
-name: Build Win11 x64 installer
+name: Build Win11 x64 (installer + portable)
 
-# 推送到 master/main 或手动运行时构建；推送 v* 标签时额外发布到 Releases
+# 推送到 main/master 或手动运行时构建，生成：
+#   - v2rayN-custom-windows-64-setup.exe     安装版
+#   - v2rayN-custom-windows-64-portable.zip  便携版（解压即用）
+# 并自动发布到仓库的 Releases 页面。
 on:
   workflow_dispatch:
   push:
     branches: [master, main]
-    tags: ['v*']
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-windows
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -26,7 +32,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Build x64 installer (WPF)
+      - name: Build installer (WPF x64)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -34,22 +40,54 @@ jobs:
           DOTNET_NOLOGO: '1'
         run: |
           $ErrorActionPreference = 'Stop'
-          $options = @{ Arch = 'x64'; Flavor = 'wpf' }
-          if ($env:GITHUB_REF_TYPE -eq 'tag') { $options.Version = $env:GITHUB_REF_NAME -replace '^v','' }
-          & ./scripts/package-windows.ps1 @options
+          & ./scripts/package-windows.ps1 -Arch x64 -Flavor wpf
           if (-not $?) { throw 'packaging failed' }
-          Get-ChildItem dist -Filter *.exe | ForEach-Object { Get-FileHash $_.FullName -Algorithm SHA256 | Format-List }
 
-      - name: Upload installer
+      - name: Collect installer and portable zip
+        id: collect
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem dist -Filter '*.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'installer not found in dist' }
+          $out = Join-Path $env:GITHUB_WORKSPACE 'out'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item $setup.FullName (Join-Path $out 'v2rayN-custom-windows-64-setup.exe')
+
+          # Portable: the same published files (with bin/ cores) inside a v2rayN folder.
+          $publish = Join-Path $env:GITHUB_WORKSPACE '.v2rayn-windows-build/publish-wpf-x64'
+          if (-not (Test-Path (Join-Path $publish 'v2rayN.exe'))) { throw "publish folder missing: $publish" }
+          $stage = Join-Path $env:RUNNER_TEMP 'portable'
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage 'v2rayN') | Out-Null
+          Copy-Item -Path (Join-Path $publish '*') -Destination (Join-Path $stage 'v2rayN') -Recurse -Force
+          Compress-Archive -Path (Join-Path $stage 'v2rayN') -DestinationPath (Join-Path $out 'v2rayN-custom-windows-64-portable.zip') -CompressionLevel Optimal
+
+          $version = ([regex]::Match((Get-Content v2rayN/Directory.Build.props -Raw), '<Version>\s*([\d.]+)\s*</Version>')).Groups[1].Value
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Get-ChildItem $out | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+            "{0}  {1:N1} MB  SHA256 {2}" -f $_.Name, ($_.Length / 1MB), $h
+          }
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: v2rayN-windows-64-installer
-          path: dist/*.exe
+          name: v2rayN-custom-windows-64
+          path: out/*
           if-no-files-found: error
           compression-level: 0
 
-      - name: Publish release (tags only)
-        if: github.ref_type == 'tag'
+      - name: Publish to Releases
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.exe
+          tag_name: build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: v2rayN 定制版 ${{ steps.collect.outputs.version }} (build ${{ github.run_number }})
+          body: |
+            基于 2dust/v2rayN ${{ steps.collect.outputs.version }}（GPL-3.0）的定制版，Windows 11 x64。
+            - 新增：设置 → 退出检查
+            - v2rayN 本身不在软件内更新；核心和规则文件照常更新
+            下载：安装版 `v2rayN-custom-windows-64-setup.exe`，便携版 `v2rayN-custom-windows-64-portable.zip`
+          files: out/*
+          make_latest: true

@@ -2,11 +2,21 @@
 
 本仓库基于 [2dust/v2rayN](https://github.com/2dust/v2rayN) 8.0.5 版本，遵循 GPL-3.0 许可证（见 LICENSE）。
 
-相对上游的修改：
-- 新增 `.github/workflows/build-installer.yml`：在 GitHub Actions 上为 Windows 11 x64 构建 exe 安装包（调用上游 `scripts/package-windows.ps1`，自动打包 Xray 和 sing-box 内核）。
-- 上游的原有工作流移到 `.github/workflows-upstream/`，不再自动运行（它们依赖上游的签名密钥，并会消耗 Actions 额度）。
-- 程序代码本身暂未改动。
+## 相对上游的修改
 
-## 如何获取安装包
-- 每次推送到 master：在仓库 Actions 页面打开最近一次 “Build Win11 x64 installer” 运行，底部 Artifacts 里下载。
-- 推送 `v8.0.5` 这样的标签：安装包会自动发布到 Releases。
+### 1. 新增“退出检查”（设置 → 参数设置 → 退出检查）
+- 可添加若干“受保护的应用”（浏览 exe，或从正在运行的进程中选择），按“完整路径”或“仅进程名”匹配。
+- 从托盘图标右键“退出”时弹出检查窗口：只要有受保护应用（可选含子进程）仍在运行，就不允许退出；
+  窗口每 2 秒自动重新检查，应用全部退出后才能退出（可选 3 秒倒计时自动退出）。
+- 未启用或列表为空时，退出行为与原版完全一致。Windows 关机/注销不受影响。
+- 代码：`v2rayN.Windows/Views/ExitCheck*.xaml(.cs)`、`v2rayN.Windows/Common/ExitCheckProcessHelper.cs`、
+  `ServiceLib/Models/Configs/ConfigItems.cs`（ExitCheckItem）。
+
+### 2. 不在软件内更新 v2rayN 本身
+- “检查更新”里 v2rayN 这一项显示为“定制版，不在此更新”，不会被官方原版覆盖。
+- Xray / sing-box / mihomo 等核心和 Geo 规则文件照常更新。
+- 代码：`ServiceLib/Common/CustomBuild.cs`、`Utils.IsSelfUpdateDisabled()`。
+
+### 3. 构建
+- `.github/workflows/build-installer.yml`：在 GitHub Actions 上构建 Win11 x64 安装版 exe 和便携版 zip，并发布到 Releases。
+- 上游原有工作流移到 `.github/workflows-upstream/`，不再自动运行。

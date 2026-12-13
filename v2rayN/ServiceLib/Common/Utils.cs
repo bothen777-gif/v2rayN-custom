@@ -1355,6 +1355,14 @@ public class Utils
         return false;
     }
 
+    /// <summary>
+    /// Custom build: v2rayN must not replace itself with the official release.
+    /// </summary>
+    public static bool IsSelfUpdateDisabled()
+    {
+        return CustomBuild.Enabled || IsPackagedInstall();
+    }
+
     public static bool IsPackagedInstall()
     {
         try

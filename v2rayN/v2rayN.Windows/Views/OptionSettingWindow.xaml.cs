@@ -148,7 +148,17 @@ public partial class OptionSettingWindow
             this.Bind(ViewModel, vm => vm.CoreType14, v => v.cmbCoreType14.Text).DisposeWith(disposables);
 
             this.BindCommand(ViewModel, vm => vm.SaveCmd, v => v.btnSave).DisposeWith(disposables);
+
+            // Custom build: save the exit-check tab together with the other settings.
+            ViewModel?.BeforeSaveAsync = () =>
+            {
+                exitCheckSetting.ApplyToConfig();
+                return Task.CompletedTask;
+            };
         });
+        tabExitCheck.Header = CustomBuild.T("退出检查", "Exit check");
+        // The tab control left-aligns its content; give the exit-check tab the full width.
+        SizeChanged += (_, _) => exitCheckSetting.Width = Math.Max(560, ActualWidth - 64);
         WindowsUtils.SetDarkBorder(this, ConfigTextHandler.Config.UiItem.CurrentTheme);
     }
 

@@ -64,7 +64,7 @@ public partial class CheckUpdateViewModel : MyReactiveObject
 
     private CheckUpdateModel GetCheckUpdateModel(ECoreType coreType)
     {
-        if (coreType == _v2rayN && Utils.IsPackagedInstall())
+        if (coreType == _v2rayN && Utils.IsSelfUpdateDisabled())
         {
             return new()
             {
@@ -73,7 +73,7 @@ public partial class CheckUpdateViewModel : MyReactiveObject
                 ShowCheckPreRelease = false,
                 CoreType = coreType,
                 IsGeoFile = false,
-                Remarks = ResUI.menuCheckUpdate + $" ({ResUI.MsgNotSupport})",
+                Remarks = CustomBuild.Enabled ? CustomBuild.SelfUpdateNote : ResUI.menuCheckUpdate + $" ({ResUI.MsgNotSupport})",
             };
         }
 
@@ -206,9 +206,9 @@ public partial class CheckUpdateViewModel : MyReactiveObject
             }
             else if (item.CoreType == _v2rayN)
             {
-                if (Utils.IsPackagedInstall())
+                if (Utils.IsSelfUpdateDisabled())
                 {
-                    await UpdateView(_v2rayN, ResUI.MsgNotSupport);
+                    await UpdateView(_v2rayN, CustomBuild.Enabled ? CustomBuild.SelfUpdateNote : ResUI.MsgNotSupport);
                     continue;
                 }
                 await CheckUpdateN(item.IsCheckPreRelease);

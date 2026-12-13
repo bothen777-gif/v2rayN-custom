@@ -303,6 +303,9 @@ public partial class OptionSettingViewModel : MyReactiveObject, ICloseable
         await Task.CompletedTask;
     }
 
+    /// <summary>Custom build hook, called right before the config is written.</summary>
+    public Func<Task>? BeforeSaveAsync { get; set; }
+
     private async Task SaveSettingAsync()
     {
         if (LocalPort.ToString().IsNullOrEmpty() || !Utils.IsNumeric(LocalPort.ToString())
@@ -413,6 +416,12 @@ public partial class OptionSettingViewModel : MyReactiveObject, ICloseable
 
         //coreType
         await SaveCoreType();
+
+        // Custom build: let the view apply extra settings (e.g. exit check) before saving.
+        if (BeforeSaveAsync != null)
+        {
+            await BeforeSaveAsync();
+        }
 
         if (await ConfigTextHandler.SaveConfig() == 0)
         {

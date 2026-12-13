@@ -300,3 +300,24 @@ public class SubscriptionWorkflowItem
 
     public bool AutoSortAfterTest { get; set; } = true;
 }
+
+/// <summary>
+/// Custom build: "Exit check". When enabled, exiting v2rayN from the tray menu is only allowed
+/// after all processes of the listed applications have exited.
+/// </summary>
+public class ExitCheckItem
+{
+    public bool Enabled { get; set; }
+    public bool IncludeChildProcesses { get; set; } = true;
+    public bool AutoExitWhenClear { get; set; }
+    public List<ExitCheckAppItem> Apps { get; set; } = [];
+}
+
+public class ExitCheckAppItem
+{
+    public string Name { get; set; } = string.Empty;
+    public string Path { get; set; } = string.Empty;
+
+    /// <summary>true: match the full executable path; false: match the process (file) name only.</summary>
+    public bool MatchFullPath { get; set; } = true;
+}

@@ -56,7 +56,8 @@ public sealed class CoreInfoManager
 
         if (RuntimeInformation.ProcessArchitecture != Architecture.X86)
         {
-            if (IsCheckUpdateSupported(ECoreType.v2rayN))
+            // Custom build: keep v2rayN in the list (shown as not updatable here).
+            if (IsCheckUpdateSupported(ECoreType.v2rayN) || CustomBuild.Enabled)
             {
                 lst.Add(ECoreType.v2rayN);
             }
@@ -76,7 +77,7 @@ public sealed class CoreInfoManager
     {
         return type switch
         {
-            ECoreType.v2rayN => !Utils.IsPackagedInstall(),
+            ECoreType.v2rayN => !Utils.IsSelfUpdateDisabled(),
             ECoreType.Xray => true,
             ECoreType.mihomo => true,
             ECoreType.sing_box => true,
