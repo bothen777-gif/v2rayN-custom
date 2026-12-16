@@ -49,6 +49,9 @@ public partial class App
             .WithWpf()
             .BuildApp();
 
+        // Custom build: lock the active node while an exit-check app is running.
+        CustomBuild.NodeSwitchGuard = ExitCheckProcessHelper.CheckNodeSwitch;
+
         base.OnStartup(e);
 
         var mainWindowViewModel = new MainWindowViewModel();

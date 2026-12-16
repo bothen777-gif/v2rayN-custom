@@ -140,6 +140,38 @@ internal static class ExitCheckProcessHelper
         return list;
     }
 
+    /// <summary>
+    /// Node lock: returns a message when a protected app is running (so the node must not change), else null.
+    /// </summary>
+    public static string? CheckNodeSwitch()
+    {
+        try
+        {
+            var item = ConfigTextHandler.Config?.ExitCheckItem;
+            if (item == null || !item.Enabled || !item.LockNodeWhileRunning || item.Apps == null || item.Apps.Count == 0)
+            {
+                return null;
+            }
+            var snapshot = TakeSnapshot();
+            var running = item.Apps
+                .Where(a => FindAppProcesses(snapshot, a, item.IncludeChildProcesses).Count > 0)
+                .Select(a => a.Name.IsNullOrEmpty() ? GetExeFileName(a) : a.Name)
+                .ToList();
+            if (running.Count == 0)
+            {
+                return null;
+            }
+            var names = string.Join(CustomBuild.T("、", ", "), running);
+            return CustomBuild.T($"不能切换节点：{names} 还在运行。请先关闭它，再切换节点（设置 → 退出检查）。",
+                $"Can't switch nodes: {names} is still running. Close it first (Settings → Exit check).");
+        }
+        catch (Exception ex)
+        {
+            Logging.SaveLog("ExitCheck.CheckNodeSwitch", ex);
+            return null;
+        }
+    }
+
     /// <summary>Returns the pids that belong to the given app (empty list = not running).</summary>
     public static List<int> FindAppProcesses(List<ProcEntry> snapshot, ExitCheckAppItem app, bool includeChildren)
     {

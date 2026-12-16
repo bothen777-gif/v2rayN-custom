@@ -1972,7 +1972,8 @@ public static class ConfigDbHandler
             var existItem = FindMatchedProfileItem(lstSub, activeProfile);
             if (existItem != null)
             {
-                await ConfigTextHandler.SetDefaultServerIndex(existItem.IndexId);
+                // Same node re-created by the subscription update: not a user switch.
+                await ConfigTextHandler.SetDefaultServerIndex(existItem.IndexId, true);
             }
         }
 

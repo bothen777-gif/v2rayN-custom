@@ -24,6 +24,12 @@ public static class CustomBuild
 
     public static string T(string zh, string en) => IsZh ? zh : en;
 
+    /// <summary>
+    /// Set by the Windows app. Returns a message when switching to another node is not allowed right now
+    /// (exit check: a protected app is still running), otherwise null.
+    /// </summary>
+    public static Func<string?>? NodeSwitchGuard { get; set; }
+
     public static string SelfUpdateNote => T("定制版，不在此更新 v2rayN 本身（核心和规则文件照常更新）",
         "Custom build: v2rayN itself is not updated here (cores and rule files still update)");
 }

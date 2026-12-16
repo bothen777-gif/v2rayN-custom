@@ -35,6 +35,8 @@ public partial class ExitCheckSettingView
             "No apps yet. Click \"Add app…\" to choose a program, or pick one from the running processes.");
         txtIncludeChildren.Text = CustomBuild.T("同时检查这些应用启动的子进程（例如浏览器的渲染进程）",
             "Also check child processes started by these apps (e.g. browser helper processes)");
+        txtLockNode.Text = CustomBuild.T("这些应用运行时，锁定当前节点（不允许切换到其他节点）",
+            "While these apps are running, lock the current node (no switching to other nodes)");
         txtAutoExit.Text = CustomBuild.T("检查通过后，3 秒倒计时自动退出 v2rayN",
             "When the check passes, exit v2rayN automatically after a 3-second countdown");
         txtNote.Text = CustomBuild.T(
@@ -48,6 +50,7 @@ public partial class ExitCheckSettingView
         togEnabled.IsChecked = item.Enabled;
         chkIncludeChildren.IsChecked = item.IncludeChildProcesses;
         chkAutoExit.IsChecked = item.AutoExitWhenClear;
+        chkLockNode.IsChecked = item.LockNodeWhileRunning;
         foreach (var app in item.Apps ?? [])
         {
             _rows.Add(new AppRow(app.Name, app.Path, ExitCheckProcessHelper.ResolveMode(app)));
@@ -78,6 +81,7 @@ public partial class ExitCheckSettingView
         config.ExitCheckItem.Enabled = togEnabled.IsChecked == true;
         config.ExitCheckItem.IncludeChildProcesses = chkIncludeChildren.IsChecked == true;
         config.ExitCheckItem.AutoExitWhenClear = chkAutoExit.IsChecked == true;
+        config.ExitCheckItem.LockNodeWhileRunning = chkLockNode.IsChecked == true;
         config.ExitCheckItem.Apps = _rows.Select(r => r.ToItem()).ToList();
     }
 

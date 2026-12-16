@@ -317,12 +317,24 @@ public static class ConfigTextHandler
     /// Updates the configuration to use the specified server as default
     /// </summary>
     /// <param name="indexId">Index ID of the server to set as default</param>
+    /// <param name="force">Custom build: true for automatic re-selection when the current node no longer exists.</param>
     /// <returns>0 if successful, -1 if failed</returns>
-    public static async Task<int> SetDefaultServerIndex(string? indexId)
+    public static async Task<int> SetDefaultServerIndex(string? indexId, bool force = false)
     {
         if (indexId.IsNullOrEmpty())
         {
             return -1;
+        }
+
+        // Custom build: node lock while a protected app (exit check) is running.
+        if (!force && indexId != Config.IndexId && !Config.IndexId.IsNullOrEmpty())
+        {
+            var blocked = CustomBuild.NodeSwitchGuard?.Invoke();
+            if (!blocked.IsNullOrEmpty())
+            {
+                NoticeManager.Instance.SendMessageAndEnqueue(blocked);
+                return -1;
+            }
         }
 
         Config.PreIndexId = Config.IndexId;
@@ -352,11 +364,11 @@ public static class ConfigTextHandler
         }
         if (lstProfile.Count > 0)
         {
-            return await SetDefaultServerIndex(lstProfile.FirstOrDefault(t => t.Port > 0)?.IndexId);
+            return await SetDefaultServerIndex(lstProfile.FirstOrDefault(t => t.Port > 0)?.IndexId, true);
         }
 
         var item = await SQLiteHelper.Instance.TableAsync<ProfileItem>().FirstOrDefaultAsync(t => t.Port > 0);
-        return await SetDefaultServerIndex(item?.IndexId);
+        return await SetDefaultServerIndex(item?.IndexId, true);
     }
 
     /// <summary>
@@ -370,7 +382,7 @@ public static class ConfigTextHandler
         if (item is null)
         {
             var item2 = await SQLiteHelper.Instance.TableAsync<ProfileItem>().FirstOrDefaultAsync();
-            await SetDefaultServerIndex(item2?.IndexId);
+            await SetDefaultServerIndex(item2?.IndexId, true);
             return item2;
         }
 

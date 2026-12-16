@@ -310,6 +310,10 @@ public class ExitCheckItem
     public bool Enabled { get; set; }
     public bool IncludeChildProcesses { get; set; } = true;
     public bool AutoExitWhenClear { get; set; }
+
+    /// <summary>While a protected app is running, the active node cannot be switched.</summary>
+    public bool LockNodeWhileRunning { get; set; } = true;
+
     public List<ExitCheckAppItem> Apps { get; set; } = [];
 }
 

@@ -259,6 +259,12 @@
                 <TextBlock x:Name="txtIncludeChildren" Style="{StaticResource ToolbarTextBlock}" />
             </CheckBox>
             <CheckBox
+                x:Name="chkLockNode"
+                Margin="0,8,0,0"
+                Style="{StaticResource MaterialDesignCheckBox}">
+                <TextBlock x:Name="txtLockNode" Style="{StaticResource ToolbarTextBlock}" />
+            </CheckBox>
+            <CheckBox
                 x:Name="chkAutoExit"
                 Margin="0,8,0,0"
                 Style="{StaticResource MaterialDesignCheckBox}">
