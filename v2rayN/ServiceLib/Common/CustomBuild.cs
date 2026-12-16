@@ -9,6 +9,11 @@ public static class CustomBuild
 {
     public const bool Enabled = true;
 
+    /// <summary>Tun mode is always on and cannot be turned off.</summary>
+    public const bool AlwaysOnTun = true;
+
+    public static string TunLockedNote => T("定制版：Tun 始终开启，不能关闭", "Custom build: Tun is always on and can't be turned off");
+
     public static bool IsZh
     {
         get

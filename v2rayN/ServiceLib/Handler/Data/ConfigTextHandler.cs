@@ -110,6 +110,11 @@ public static class ConfigTextHandler
             IcmpRouting = Global.TunIcmpRoutingPolicies.First(),
             EnableLegacyProtect = true,
         };
+        // Custom build: Tun is always on.
+        if (CustomBuild.AlwaysOnTun)
+        {
+            config.TunModeItem.EnableTun = true;
+        }
         config.GuiItem ??= new();
         if (!Global.RootCertProviders.Contains(config.GuiItem.RootCertProvider))
         {

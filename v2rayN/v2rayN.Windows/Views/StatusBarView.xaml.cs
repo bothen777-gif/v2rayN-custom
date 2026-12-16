@@ -47,6 +47,14 @@ public partial class StatusBarView
             this.OneWayBind(ViewModel, vm => vm.SpeedDirectDisplay, v => v.txtSpeedDirectDisplay.Text).DisposeWith(disposables);
             this.Bind(ViewModel, vm => vm.EnableTun, v => v.togEnableTun.IsChecked).DisposeWith(disposables);
 
+            // Custom build: Tun is always on; the switch stays on and cannot be clicked.
+            if (CustomBuild.AlwaysOnTun)
+            {
+                togEnableTun.IsHitTestVisible = false;
+                togEnableTun.Focusable = false;
+                spEnableTun.ToolTip = CustomBuild.TunLockedNote;
+            }
+
             this.Bind(ViewModel, vm => vm.SystemProxySelected, v => v.cmbSystemProxy.SelectedIndex).DisposeWith(disposables);
             this.OneWayBind(ViewModel, vm => vm.RoutingItems, v => v.cmbRoutings2.ItemsSource).DisposeWith(disposables);
             this.Bind(ViewModel, vm => vm.SelectedRouting, v => v.cmbRoutings2.SelectedItem).DisposeWith(disposables);

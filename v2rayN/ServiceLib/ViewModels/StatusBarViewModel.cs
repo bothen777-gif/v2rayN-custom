@@ -99,7 +99,16 @@ public partial class StatusBarViewModel : MyReactiveObject
         BlSystemProxyPacVisible = Utils.IsWindows();
         BlIsNonWindows = Utils.IsNonWindows();
 
-        if (_config.TunModeItem.EnableTun && AllowEnableTun())
+        if (CustomBuild.AlwaysOnTun)
+        {
+            // Custom build: Tun is always on. Without admin rights, restart elevated once.
+            _config.TunModeItem.EnableTun = EnableTun = true;
+            if (!AllowEnableTun() && Utils.IsWindows())
+            {
+                _ = RestartAsAdminForTunAsync();
+            }
+        }
+        else if (_config.TunModeItem.EnableTun && AllowEnableTun())
         {
             EnableTun = true;
         }
@@ -385,8 +394,31 @@ public partial class StatusBarViewModel : MyReactiveObject
         await SetListenerType((ESysProxyType)SystemProxySelected);
     }
 
+    private async Task RestartAsAdminForTunAsync()
+    {
+        await Task.Delay(1500);
+        if (ProcUtils.RebootAsAdmin())
+        {
+            await AppManager.Instance.AppExitAsync(true);
+        }
+        else
+        {
+            NoticeManager.Instance.SendMessageAndEnqueue(CustomBuild.T(
+                "Tun 需要管理员权限：请右键 v2rayN →“以管理员身份运行”。",
+                "Tun needs administrator rights: right-click v2rayN → Run as administrator."));
+        }
+    }
+
     private async Task DoEnableTun()
     {
+        // Custom build: Tun can't be turned off.
+        if (CustomBuild.AlwaysOnTun && !EnableTun)
+        {
+            EnableTun = true;
+            NoticeManager.Instance.Enqueue(CustomBuild.TunLockedNote);
+            return;
+        }
+
         if (_config.TunModeItem.EnableTun == EnableTun)
         {
             return;

@@ -18,6 +18,10 @@
 - Xray / sing-box / mihomo 等核心和 Geo 规则文件照常更新。
 - 代码：`ServiceLib/Common/CustomBuild.cs`、`Utils.IsSelfUpdateDisabled()`。
 
-### 3. 构建
+### 3. Tun 始终开启
+- 状态栏“启用 Tun”开关始终为开启状态，不能关闭（`CustomBuild.AlwaysOnTun`）。
+- 未以管理员身份运行时，启动后自动请求以管理员身份重启（Tun 需要管理员权限）。
+
+### 4. 构建
 - `.github/workflows/build-installer.yml`：在 GitHub Actions 上构建 Win11 x64 安装版 exe 和便携版 zip，并发布到 Releases。
 - 上游原有工作流移到 `.github/workflows-upstream/`，不再自动运行。
