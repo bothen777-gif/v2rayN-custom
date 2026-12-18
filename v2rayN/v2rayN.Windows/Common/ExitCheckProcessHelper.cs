@@ -159,11 +159,26 @@ internal static class ExitCheckProcessHelper
                 .ToList();
             if (running.Count == 0)
             {
+                Logging.SaveLog("NodeLock: no protected app running, switch allowed");
                 return null;
             }
             var names = string.Join(CustomBuild.T("、", ", "), running);
-            return CustomBuild.T($"不能切换节点：{names} 还在运行。请先关闭它，再切换节点（设置 → 退出检查）。",
+            Logging.SaveLog($"NodeLock: switch blocked, running: {string.Join(", ", running)}");
+            var msg = CustomBuild.T($"不能切换节点：{names} 还在运行。请先关闭它，再切换节点（设置 → 退出检查）。",
                 $"Can't switch nodes: {names} is still running. Close it first (Settings → Exit check).");
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                var owner = System.Windows.Application.Current?.MainWindow;
+                if (owner is { IsVisible: true })
+                {
+                    System.Windows.MessageBox.Show(owner, msg, "v2rayN", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                }
+                else
+                {
+                    System.Windows.MessageBox.Show(msg, "v2rayN", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                }
+            });
+            return msg;
         }
         catch (Exception ex)
         {
@@ -172,14 +187,45 @@ internal static class ExitCheckProcessHelper
         }
     }
 
+    private static readonly System.Text.RegularExpressions.Regex PackageFolderRegex = new(
+        @"^(?<name>.+?)_(?<ver>\d+(\.\d+){1,3})_(?<arch>[^_]*)_(?<res>[^_]*)_(?<pub>[a-z0-9]{13})$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// For a Microsoft Store (MSIX) app under ...\WindowsApps\Name_Version_Arch__PublisherId\..., returns
+    /// "Name|PublisherId", which stays the same when the app updates itself into a new version folder.
+    /// </summary>
+    public static string? GetPackageKey(string? path)
+    {
+        if (path.IsNullOrEmpty())
+        {
+            return null;
+        }
+        var parts = path.Split('\\', '/');
+        for (var i = 0; i < parts.Length - 1; i++)
+        {
+            if (!parts[i].Equals("WindowsApps", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            var m = PackageFolderRegex.Match(parts[i + 1]);
+            if (m.Success)
+            {
+                return $"{m.Groups["name"].Value}|{m.Groups["pub"].Value}".ToLowerInvariant();
+            }
+        }
+        return null;
+    }
+
     /// <summary>Returns the pids that belong to the given app (empty list = not running).</summary>
     public static List<int> FindAppProcesses(List<ProcEntry> snapshot, ExitCheckAppItem app, bool includeChildren)
     {
         var result = new List<int>();
         var mode = ResolveMode(app);
         var exeFile = GetExeFileName(app);
-        var folder = mode == ModeFolder ? GetSafeFolder(app.Path) : null;
-        if (exeFile.IsNullOrEmpty() && folder == null)
+        var packageKey = mode is ModeFolder or ModeFullPath ? GetPackageKey(app.Path) : null;
+        var folder = mode == ModeFolder && packageKey == null ? GetSafeFolder(app.Path) : null;
+        if (exeFile.IsNullOrEmpty() && folder == null && packageKey == null)
         {
             return result;
         }
@@ -190,6 +236,17 @@ internal static class ExitCheckProcessHelper
         {
             if (p.Pid <= 4 || p.Pid == ownPid)
             {
+                continue;
+            }
+            if (packageKey != null)
+            {
+                // Store app: any process of the same package, whatever version folder it runs from.
+                var path = p.GetPath();
+                if (path != null && GetPackageKey(path) == packageKey
+                    && (mode == ModeFolder || string.Equals(p.ExeName, exeFile, StringComparison.OrdinalIgnoreCase)))
+                {
+                    roots.Add(p);
+                }
                 continue;
             }
             if (folder != null)
